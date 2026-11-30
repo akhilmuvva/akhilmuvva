@@ -19,7 +19,7 @@ I build backend and security infrastructure for Web3, mostly in **Rust on the In
 | [api-rate-limiter (NT14)](https://github.com/akhilmuvva/api-rate-limiter) | API rate limiter & abuse-prevention gateway with a live Android dashboard: token bucket + sliding window, auto-bans | Kotlin · Ktor · PostgreSQL |
 | [polygon-freelance-marketplace](https://github.com/akhilmuvva/polygon-freelance-marketplace) | PolyLance: smart-contract escrow, milestone payments, soulbound proof-of-work credentials | Solidity · Polygon · JS |
 | [Agentic-Fraud-Investigation](https://github.com/akhilmuvva/Agentic-Fraud-Investigation) | AI agent that investigates fraud like a Tier-3 analyst; GraphRAG, GSQL, auto-drafted SARs. 100% on 20 benchmark cases | Python · TigerGraph · LangGraph |
-| [zk-resume-protocol](https://github.com/akhilmuvva/zk-resume-protocol) | Verifiable Web3 freelancer identity with zero-knowledge proofs | TypeScript · Circom |
+| [zk-resume-protocol](https://github.com/akhilmuvva/zk-resume-protocol) | Prove academic credentials (e.g. GPA > 3.5) without revealing your transcript, using ZK-SNARKs + Ethereum Attestation Service | TypeScript · ZK-SNARKs |
 | [auditX](https://github.com/jhansikupireddy-lang/auditX) | Automated smart-contract security scanner (contributor) | Web3 security |
 
 ---
