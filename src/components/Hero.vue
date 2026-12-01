@@ -1,12 +1,29 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import portrait from '../assets/hero-illustration.webp'
 
 const props = defineProps({ profile: Object, ready: Boolean })
 const parts = computed(() => props.profile.name.split(' '))
+
+// The cut-out figure drifts slightly against the pointer, so it reads as standing in front of the page.
+// Off for reduced-motion users.
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+const offset = ref({ x: 0, y: 0 })
+function onMove(e) {
+  if (reduceMotion.matches) return
+  const r = e.currentTarget.getBoundingClientRect()
+  offset.value = { x: (e.clientX - r.left) / r.width - 0.5, y: (e.clientY - r.top) / r.height - 0.5 }
+}
+function onLeave() {
+  offset.value = { x: 0, y: 0 }
+}
+const figureStyle = computed(() => ({
+  transform: `translate3d(${offset.value.x * -26}px, ${offset.value.y * -16}px, 0)`,
+}))
 </script>
 
 <template>
-  <section class="hero" aria-label="Introduction">
+  <section class="hero" aria-label="Introduction" @pointermove="onMove" @pointerleave="onLeave">
     <div class="inner" :class="{ on: ready }">
       <div class="intro">
         <p class="status"><span class="pulse" aria-hidden="true" />{{ profile.status }}</p>
@@ -20,6 +37,10 @@ const parts = computed(() => props.profile.name.split(' '))
       </div>
 
       <aside class="ledger" aria-label="Contact">
+        <figure class="portrait" :class="{ on: ready }">
+          <img class="cutout" :src="portrait" :style="figureStyle" :alt="`Portrait of ${profile.name}`" width="620" height="1043" decoding="async" />
+        </figure>
+
         <dl class="contact mono">
           <div>
             <dt>email</dt>
@@ -68,8 +89,17 @@ const parts = computed(() => props.profile.name.split(' '))
 .stack { margin-top: 12px; font-size: 13px; color: var(--ink-soft); }
 .summary { margin-top: 20px; max-width: 60ch; font-size: clamp(15px, 1.15vw, 17px); line-height: 1.5; color: var(--ink-soft); }
 
-/* Right column: contact and the projects link, set on the same baseline as the summary */
+/* Right column: the cut-out figure above the contact details */
 .ledger { display: flex; flex-direction: column; gap: clamp(28px, 4vh, 44px); }
+
+/* The figure fades up after the name and drifts against the pointer */
+.portrait { margin: 0; opacity: 0; transform: translateY(24px); transition: opacity 1.2s .3s, transform 1.2s .3s var(--ease-out); }
+.portrait.on { opacity: 1; transform: none; }
+.cutout {
+  display: block; width: min(100%, 360px); height: auto; margin-left: auto;
+  filter: drop-shadow(0 26px 30px rgba(74, 20, 30, .32));
+  transition: transform .45s var(--ease-out);
+}
 
 .contact { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; font-size: 13px; }
 .contact dt { color: var(--mute); margin-bottom: 6px; }
@@ -79,6 +109,11 @@ const parts = computed(() => props.profile.name.split(' '))
 
 @media (max-width: 900px) {
   .inner { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .cutout { width: min(100%, 280px); margin-left: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .ch { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .ch { transform: none; }
+  .cutout { transform: none !important; transition: none; }
+  .portrait { transition: none; }
+}
 </style>
