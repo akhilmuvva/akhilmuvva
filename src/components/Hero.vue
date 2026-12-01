@@ -1,8 +1,28 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import portrait from '../assets/hero.jpg'
 
 const props = defineProps({ profile: Object, ready: Boolean })
 const parts = computed(() => props.profile.name.split(' '))
+
+// The portrait tilts toward the cursor and its glare follows it. Off for reduced-motion users.
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+const pointer = ref({ x: 0, y: 0, lx: 50, ly: 35 })
+function onMove(e) {
+  if (reduceMotion.matches) return
+  const r = e.currentTarget.getBoundingClientRect()
+  const px = (e.clientX - r.left) / r.width
+  const py = (e.clientY - r.top) / r.height
+  pointer.value = { x: px * 2 - 1, y: py * 2 - 1, lx: px * 100, ly: py * 100 }
+}
+function onLeave() {
+  pointer.value = { x: 0, y: 0, lx: 50, ly: 35 }
+}
+const cardStyle = computed(() => ({
+  transform: `perspective(900px) rotateX(${-pointer.value.y * 6}deg) rotateY(${pointer.value.x * 7}deg)`,
+  '--lx': `${pointer.value.lx}%`,
+  '--ly': `${pointer.value.ly}%`,
+}))
 </script>
 
 <template>
@@ -20,6 +40,13 @@ const parts = computed(() => props.profile.name.split(' '))
       </div>
 
       <aside class="ledger" aria-label="Contact">
+        <figure class="portrait" :class="{ on: ready }" @pointermove="onMove" @pointerleave="onLeave">
+          <div class="card" :style="cardStyle">
+            <img :src="portrait" :alt="`Portrait of ${profile.name}`" width="1000" height="1191" decoding="async" />
+            <span class="glare" aria-hidden="true" />
+          </div>
+        </figure>
+
         <dl class="contact mono">
           <div>
             <dt>email</dt>
@@ -71,6 +98,22 @@ const parts = computed(() => props.profile.name.split(' '))
 /* Right column: contact and the projects link, set on the same baseline as the summary */
 .ledger { display: flex; flex-direction: column; gap: clamp(28px, 4vh, 44px); }
 
+/* The portrait: fades up after the name, then tilts with the cursor */
+.portrait { margin: 0; opacity: 0; transform: translateY(24px); transition: opacity 1.2s .3s, transform 1.2s .3s var(--ease-out); }
+.portrait.on { opacity: 1; transform: none; }
+.card {
+  position: relative; width: min(100%, 340px); aspect-ratio: 4 / 5; overflow: hidden;
+  border-radius: 4px; transform-style: preserve-3d; will-change: transform;
+  transition: transform .35s var(--ease-out);
+  box-shadow: 0 34px 60px -34px rgba(74, 20, 30, .55), 0 0 0 1px var(--line);
+}
+.card img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.glare {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at var(--lx, 50%) var(--ly, 35%), rgba(255, 240, 210, .42), transparent 55%);
+  mix-blend-mode: soft-light;
+}
+
 .contact { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; font-size: 13px; }
 .contact dt { color: var(--mute); margin-bottom: 6px; }
 .contact dd { margin: 0; color: var(--ink); }
@@ -79,6 +122,11 @@ const parts = computed(() => props.profile.name.split(' '))
 
 @media (max-width: 900px) {
   .inner { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .card { width: min(100%, 300px); }
 }
-@media (prefers-reduced-motion: reduce) { .ch { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .ch { transform: none; }
+  .card { transform: none !important; transition: none; }
+  .portrait { transition: none; }
+}
 </style>
