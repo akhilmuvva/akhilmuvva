@@ -1,23 +1,19 @@
 <script setup>
-// A stack of full-screen pages. The top page turns when the reader asks for the next one: a fire catches
-// in the bottom-left corner and spreads across the page, leaving a charred, flickering edge. The turn is
-// driven by a button, the wheel, keys or a swipe on the stack itself, not by window scroll.
+// A stack of full-screen pages. The top page turns when the reader asks for the next one: a soft diagonal wipe
+// sweeps in from the bottom-left corner and reveals the page beneath. The turn is driven by a button, the wheel,
+// keys or a swipe on the stack itself, not by window scroll.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 const props = defineProps({ count: { type: Number, required: true } })
 
 const root = ref(null)
-const W = ref(1440)
-const H = ref(900)
-const D = computed(() => Math.hypot(W.value, H.value)) // corner to far corner: the fire must cover this
 const index = ref(0) // the page on top
 const busy = ref(false)
 const isLast = computed(() => index.value >= props.count - 1)
 
-const TURN_MS = 2200 // how long one burn takes, ignition to ash
+const TURN_MS = 1400 // how long one wipe takes
 const COOLDOWN_MS = 700 // ignore wheel momentum right after a turn
-const PAD = 300 // filters and masks run past the page so the warped edge never hits a boundary
-const NS = 'http://www.w3.org/2000/svg'
+const EDGE = 8 // width of the soft edge of the wipe, in percent
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)')
 const narrow = matchMedia('(max-width: 900px)')
@@ -28,79 +24,22 @@ let lastEnd = 0
 let touchY = null
 
 const clamp01 = (x) => Math.min(1, Math.max(0, x))
+const ease = (t) => t * t * (3 - 2 * t) // smooth start and finish
 
-// Sets the offset and opacity of each stop in a gradient, in order
-function setStops(id, stops) {
-  const g = document.getElementById(id)
-  if (!g) return
-  const els = g.querySelectorAll('stop')
-  stops.forEach(([offset, opacity], k) => {
-    const s = els[k]
-    if (!s) return
-    s.setAttribute('offset', clamp01(offset).toFixed(4))
-    s.setAttribute('stop-opacity', clamp01(opacity).toFixed(3))
-  })
-}
-
-// p runs 0 to 1. The fire starts at the bottom-left corner, so the burn front is a ring that grows
-// outward from there. Distances are fractions of D, the corner-to-corner length.
-function setPhase(i, raw) {
-  const p = Number.isFinite(raw) ? clamp01(raw) : 0
-  const front = p * 1.04 // how far the fire has reached, as a share of D
-  const hole = p > 0 ? 0 : 1 // before ignition the page is whole
-  // The flame and char fade in at ignition and out at the end
-  const fade = Math.min(1, p * 8, (1 - p) * 8)
-  // Mask: the page is gone inside the front and fades back in just past it (the edge of the burn)
-  setStops(`mg-${i}`, [[0, hole], [front, hole], [front + 0.025, 1], [1, 1]])
-  // Smoke: a grey-brown haze that starts at the burn line and thins out well past the flame
-  setStops(`sg-${i}`, [
-    [0, 0],
-    [front - 0.004, 0],
-    [front + 0.01, 0.42 * fade],
-    [front + 0.05, 0.3 * fade],
-    [front + 0.09, 0.14 * fade],
-    [front + 0.13, 0],
-  ])
-  // Flame: white-hot at the burn line, then orange, then a charred band, then nothing
-  setStops(`fg-${i}`, [
-    [0, 0],
-    [front - 0.003, 0],
-    [front, fade],
-    [front + 0.012, 0.95 * fade],
-    [front + 0.03, 0.75 * fade],
-    [front + 0.055, 0.5 * fade],
-    [front + 0.09, 0],
-  ])
-}
-
-// The mask and the flame filter are attached only to the page that is burning. Resting pages carry no
-// filters, so the costly SVG noise is computed for one page at a time.
-function attachFire(el, i) {
+// p runs 0 to 1. The page is fully shown at 0 and fully gone at 1. The wipe runs from the bottom-left
+// corner toward the top-right, so the soft edge moves across the page as a diagonal line.
+function setWipe(el, p) {
   const burn = el.querySelector('.burn')
-  burn.style.mask = `url(#burn-${i})`
-  burn.style.webkitMask = `url(#burn-${i})`
-  const fx = document.createElementNS(NS, 'svg')
-  fx.setAttribute('class', 'flame-fx')
-  fx.setAttribute('aria-hidden', 'true')
-  fx.setAttribute('focusable', 'false')
-  // Smoke first, so the flame sits on top of it
-  const smoke = document.createElementNS(NS, 'rect')
-  smoke.setAttribute('fill', `url(#sg-${i})`)
-  smoke.setAttribute('filter', `url(#sm-${i})`)
-  fx.appendChild(smoke)
-  const rect = document.createElementNS(NS, 'rect')
-  rect.setAttribute('fill', `url(#fg-${i})`)
-  rect.setAttribute('filter', `url(#ff-${i})`)
-  fx.appendChild(rect)
-  el.appendChild(fx)
-  sizeFlames()
+  const a = -EDGE + clamp01(p) * (100 + EDGE * 2) // where the soft edge sits, in percent of the diagonal
+  const mask = `linear-gradient(to top right, transparent ${a}%, #000 ${a + EDGE}%)`
+  burn.style.maskImage = mask
+  burn.style.webkitMaskImage = mask
 }
 
-function detachFire(el) {
+function clearWipe(el) {
   const burn = el.querySelector('.burn')
-  burn.style.mask = ''
-  burn.style.webkitMask = ''
-  el.querySelectorAll('.flame-fx').forEach((fx) => fx.remove())
+  burn.style.maskImage = ''
+  burn.style.webkitMaskImage = ''
 }
 
 function turn() {
@@ -110,20 +49,18 @@ function turn() {
   if (!el) return
   busy.value = true
   const instant = reduce.matches
-  setPhase(i, 0)
-  if (!instant) attachFire(el, i)
+  if (!instant) setWipe(el, 0)
   const start = performance.now()
   const step = () => {
     // Read the clock here rather than trusting the frame timestamp, which can be a little earlier than the start
     const now = performance.now()
     const t = instant ? 1 : clamp01((now - start) / TURN_MS)
-    // Slow ignition, then the fire spreads faster as it takes hold
-    setPhase(i, instant ? 1 : Math.pow(t, 1.5))
+    if (!instant) setWipe(el, ease(t))
     if (t < 1) {
       frame = requestAnimationFrame(step)
       return
     }
-    detachFire(el)
+    clearWipe(el)
     el.classList.add('gone')
     index.value = i + 1
     busy.value = false
@@ -133,7 +70,7 @@ function turn() {
 }
 
 // Jump straight to the page that holds element `id` (used by the nav). Pages before it are cleared;
-// the target and the pages after it are restored unburnt, so the stack can be reached again from any page.
+// the target and the pages after it are restored unturned, so the stack can be reached again from any page.
 function jumpTo(id) {
   if (narrow.matches || busy.value) return false
   const target = pages.indexOf(document.getElementById(id)?.closest('.page'))
@@ -170,20 +107,6 @@ function onTouchEnd(e) {
   const dy = touchY - e.changedTouches[0].clientY
   touchY = null
   if (dy > 40) turn()
-}
-
-// Keeps the flame layers the size of the viewport
-function sizeFlames() {
-  root.value?.querySelectorAll('.flame-fx').forEach((fx) => {
-    fx.setAttribute('viewBox', `0 0 ${W.value} ${H.value}`)
-    // Every layer in the fire (smoke, then flame) covers the whole viewport
-    fx.querySelectorAll('rect').forEach((r) => {
-      r.setAttribute('x', String(-PAD))
-      r.setAttribute('y', String(-PAD))
-      r.setAttribute('width', String(W.value + PAD * 2))
-      r.setAttribute('height', String(H.value + PAD * 2))
-    })
-  })
 }
 
 // A paper surface: soft, rough folds from smooth repeating noise, shaded like light falling across crumpled
@@ -246,26 +169,17 @@ function makeWrinkles(size = 512) {
   return c.toDataURL('image/png')
 }
 
-function layout() {
-  W.value = Math.ceil(innerWidth)
-  H.value = Math.ceil(innerHeight)
-  sizeFlames()
-}
-
 onMounted(() => {
-  layout()
   pages = Array.from(root.value.querySelectorAll(':scope > .page'))
   pages.forEach((el, i) => {
     el.style.zIndex = String(pages.length - i)
   })
   root.value.style.setProperty('--wrinkle', `url(${makeWrinkles()})`)
   window.addEventListener('keydown', onKey)
-  window.addEventListener('resize', layout)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
-  window.removeEventListener('resize', layout)
   cancelAnimationFrame(frame)
 })
 </script>
@@ -278,73 +192,6 @@ onBeforeUnmount(() => {
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
   >
-    <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
-      <g v-for="(_, i) in Math.max(0, count - 1)" :key="i">
-        <!-- Burn mask: the fire ignites at the bottom-left corner. The gradient sets where the page is gone;
-             the two filters warp that edge into a rough, uneven char line -->
-        <radialGradient :id="`mg-${i}`" gradientUnits="userSpaceOnUse" cx="0" :cy="H" :r="D" fx="0" :fy="H">
-          <stop offset="0" stop-color="#000" stop-opacity="1" />
-          <stop offset="0" stop-color="#000" stop-opacity="1" />
-          <stop offset="0.025" stop-color="#000" stop-opacity="1" />
-          <stop offset="1" stop-color="#000" stop-opacity="1" />
-        </radialGradient>
-        <filter :id="`bf-${i}`" filterUnits="userSpaceOnUse" :x="-PAD" :y="-PAD" :width="W + PAD * 2" :height="H + PAD * 2" color-interpolation-filters="sRGB">
-          <feTurbulence type="fractalNoise" baseFrequency="0.006" numOctaves="2" :seed="i * 7 + 3" result="big" />
-          <feDisplacementMap in="SourceGraphic" in2="big" scale="220" xChannelSelector="R" yChannelSelector="G" result="warp" />
-          <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="3" :seed="i * 7 + 4" result="fine" />
-          <feDisplacementMap in="warp" in2="fine" scale="54" xChannelSelector="R" yChannelSelector="G" />
-        </filter>
-        <mask :id="`burn-${i}`" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" :x="-PAD" :y="-PAD" :width="W + PAD * 2" :height="H + PAD * 2" style="mask-type: alpha">
-          <rect :x="-PAD" :y="-PAD" :width="W + PAD * 2" :height="H + PAD * 2" :fill="`url(#mg-${i})`" :filter="`url(#bf-${i})`" />
-        </mask>
-
-        <!-- Flame: a hot line at the burn edge, orange flame above it, then charred paper. The edge warp is the
-             same as the burn mask, so the flame sits exactly on the burn line. A second, animated warp makes
-             the flame lick upward in tongues, and a soft halo adds the glow -->
-        <!-- Smoke: a wide, thin haze that rises from the burn line, wisps and fades -->
-        <radialGradient :id="`sg-${i}`" gradientUnits="userSpaceOnUse" cx="0" :cy="H" :r="D" fx="0" :fy="H">
-          <stop offset="0" stop-color="#5e4f44" stop-opacity="0" />
-          <stop offset="0" stop-color="#5e4f44" stop-opacity="0" />
-          <stop offset="0.01" stop-color="#5e4f44" stop-opacity="0.42" />
-          <stop offset="0.05" stop-color="#7d6d60" stop-opacity="0.3" />
-          <stop offset="0.09" stop-color="#a89a8a" stop-opacity="0.14" />
-          <stop offset="0.13" stop-color="#c9bdac" stop-opacity="0" />
-        </radialGradient>
-        <filter :id="`sm-${i}`" filterUnits="userSpaceOnUse" :x="-PAD" :y="-PAD" :width="W + PAD * 2" :height="H + PAD * 2" color-interpolation-filters="sRGB">
-          <feTurbulence type="fractalNoise" baseFrequency="0.004 0.012" numOctaves="3" :seed="i * 13 + 7" result="wisp" color-interpolation-filters="sRGB">
-            <animate attributeName="baseFrequency" dur="6s" values="0.004 0.012;0.0055 0.015;0.004 0.012" repeatCount="indefinite" />
-          </feTurbulence>
-          <feDisplacementMap in="SourceGraphic" in2="wisp" scale="150" xChannelSelector="R" yChannelSelector="G" result="drift" color-interpolation-filters="sRGB" />
-          <feGaussianBlur in="drift" stdDeviation="10" result="soft" color-interpolation-filters="sRGB" />
-          <feOffset in="soft" dx="0" dy="-24" result="rise" color-interpolation-filters="sRGB" />
-        </filter>
-        <radialGradient :id="`fg-${i}`" gradientUnits="userSpaceOnUse" cx="0" :cy="H" :r="D" fx="0" :fy="H">
-          <stop offset="0" stop-color="#ffd27a" stop-opacity="0" />
-          <stop offset="0" stop-color="#ffd27a" stop-opacity="0" />
-          <stop offset="0" stop-color="#ffd27a" stop-opacity="1" />
-          <stop offset="0.012" stop-color="#ffb347" stop-opacity="0.95" />
-          <stop offset="0.03" stop-color="#e9612b" stop-opacity="0.75" />
-          <stop offset="0.055" stop-color="#5a1a10" stop-opacity="0.5" />
-          <stop offset="0.09" stop-color="#2a0d08" stop-opacity="0" />
-        </radialGradient>
-        <filter :id="`ff-${i}`" filterUnits="userSpaceOnUse" :x="-PAD" :y="-PAD" :width="W + PAD * 2" :height="H + PAD * 2" color-interpolation-filters="sRGB">
-          <feTurbulence type="fractalNoise" baseFrequency="0.006" numOctaves="2" :seed="i * 7 + 3" result="big" />
-          <feDisplacementMap in="SourceGraphic" in2="big" scale="220" xChannelSelector="R" yChannelSelector="G" result="warp" />
-          <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="3" :seed="i * 7 + 4" result="fine" />
-          <feDisplacementMap in="warp" in2="fine" scale="54" xChannelSelector="R" yChannelSelector="G" result="edge" color-interpolation-filters="sRGB" />
-          <feTurbulence type="fractalNoise" baseFrequency="0.035 0.008" numOctaves="2" :seed="i * 11 + 5" result="lick" color-interpolation-filters="sRGB">
-            <animate attributeName="baseFrequency" dur="0.9s" values="0.035 0.008;0.046 0.011;0.03 0.007;0.035 0.008" repeatCount="indefinite" />
-          </feTurbulence>
-          <feDisplacementMap in="edge" in2="lick" scale="26" xChannelSelector="R" yChannelSelector="G" result="tongue" color-interpolation-filters="sRGB" />
-          <feGaussianBlur in="tongue" stdDeviation="7" result="halo" color-interpolation-filters="sRGB" />
-          <feMerge>
-            <feMergeNode in="halo" />
-            <feMergeNode in="tongue" />
-          </feMerge>
-        </filter>
-      </g>
-    </svg>
-
     <slot />
 
     <button v-if="!isLast" class="turn mono" :disabled="busy" @click="turn">Next page</button>
@@ -352,8 +199,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style>
-/* Global on purpose: the flame layers are created in script, so scoped styles would not reach them */
-.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+/* Global on purpose: the wipe is applied in script, so the page styles stay in one place */
 .burn-stack { position: relative; height: 100svh; overflow: hidden; }
 .page { position: absolute; inset: 0; overflow: hidden; }
 .page.gone { display: none; }
@@ -363,10 +209,6 @@ onBeforeUnmount(() => {
   content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background-image: var(--wrinkle); background-size: 640px 640px;
   mix-blend-mode: multiply; opacity: .35;
-}
-.flame-fx {
-  position: absolute; left: 0; top: 0; width: 100%; height: 100%;
-  pointer-events: none;
 }
 .turn {
   position: absolute; left: 50%; bottom: clamp(18px, 3vh, 32px); transform: translateX(-50%); z-index: 999;
@@ -378,16 +220,15 @@ onBeforeUnmount(() => {
 .turn:hover, .turn:focus-visible { background: var(--burgundy); color: var(--paper-hi); }
 .turn:disabled { opacity: .5; }
 
-/* Narrow screens: the pages flow one after another, without the burn */
+/* Narrow screens: the pages flow one after another, without the wipe */
 @media (max-width: 900px) {
   .burn-stack { height: auto; overflow: visible; }
   .page { position: relative; inset: auto; height: auto; min-height: 100svh; overflow: visible; }
   .page.gone { display: block; }
-  .burn { height: auto; min-height: 100svh; mask: none !important; -webkit-mask: none !important; }
-  .flame-fx, .turn { display: none; }
+  .burn { height: auto; min-height: 100svh; mask-image: none !important; -webkit-mask-image: none !important; }
+  .turn { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .burn { mask: none !important; -webkit-mask: none !important; }
-  .flame-fx { display: none; }
+  .burn { mask-image: none !important; -webkit-mask-image: none !important; }
 }
 </style>
