@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import portrait from '../assets/hero-figure.svg'
+import portrait from '../assets/hero-headshot.webp'
 
 const props = defineProps({ profile: Object, ready: Boolean })
 const parts = computed(() => props.profile.name.split(' '))
@@ -38,7 +38,7 @@ const figureStyle = computed(() => ({
 
       <aside class="ledger" aria-label="Contact">
         <figure class="portrait" :class="{ on: ready }">
-          <img class="cutout" :src="portrait" :style="figureStyle" :alt="`Portrait of ${profile.name}`" width="600" height="800" decoding="async" />
+          <img class="cutout" :src="portrait" :style="figureStyle" :alt="`Portrait of ${profile.name}`" width="760" height="1014" decoding="async" />
         </figure>
 
         <dl class="contact mono">
@@ -97,7 +97,7 @@ const figureStyle = computed(() => ({
 .portrait.on { opacity: 1; transform: none; }
 .cutout {
   display: block; width: min(100%, 360px); height: auto; margin-left: auto;
-  filter: drop-shadow(0 26px 30px rgba(74, 20, 30, .32));
+  border-radius: 6px; box-shadow: 0 30px 50px -28px rgba(74, 20, 30, .45), 0 0 0 1px var(--line);
   transition: transform .45s var(--ease-out);
 }
 
