@@ -11,7 +11,7 @@ const parts = computed(() => props.profile.name.split(' '))
       <div class="intro">
         <p class="status"><span class="pulse" aria-hidden="true" />{{ profile.status }}</p>
         <h1 class="name" :aria-label="profile.name">
-          <span class="line"><span v-for="(c, i) in parts[0]" :key="'a' + i" class="ch" :style="{ '--i': i }" aria-hidden="true">{{ c }}</span></span>
+          <span class="line"><span v-for="(c, i) in parts[0]" :key="'a' + i" class="ch" :style="{ '--i': i }" aria-hidden="true">{{ c }}</span></span>{{ " " }}
           <span class="line"><span v-for="(c, i) in parts[1]" :key="'b' + i" class="ch" :style="{ '--i': i + parts[0].length }" aria-hidden="true">{{ c }}</span></span>
         </h1>
         <p class="role">{{ profile.role }}</p>
