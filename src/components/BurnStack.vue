@@ -44,7 +44,8 @@ function setStops(id, stops) {
 
 // p runs 0 to 1. The fire starts at the bottom-left corner, so the burn front is a ring that grows
 // outward from there. Distances are fractions of D, the corner-to-corner length.
-function setPhase(i, p) {
+function setPhase(i, raw) {
+  const p = Number.isFinite(raw) ? clamp01(raw) : 0
   const front = p * 1.04 // how far the fire has reached, as a share of D
   const hole = p > 0 ? 0 : 1 // before ignition the page is whole
   // The flame and char fade in at ignition and out at the end
@@ -103,7 +104,7 @@ function detachFire(el) {
 }
 
 function turn() {
-  if (busy.value || isLast.value || narrow.matches) return
+  if (busy.value || isLast.value) return
   const i = index.value
   const el = pages[i]
   if (!el) return
@@ -112,8 +113,10 @@ function turn() {
   setPhase(i, 0)
   if (!instant) attachFire(el, i)
   const start = performance.now()
-  const step = (now) => {
-    const t = instant ? 1 : Math.min(1, (now - start) / TURN_MS)
+  const step = () => {
+    // Read the clock here rather than trusting the frame timestamp, which can be a little earlier than the start
+    const now = performance.now()
+    const t = instant ? 1 : clamp01((now - start) / TURN_MS)
     // Slow ignition, then the fire spreads faster as it takes hold
     setPhase(i, instant ? 1 : Math.pow(t, 1.5))
     if (t < 1) {
@@ -132,7 +135,7 @@ function turn() {
 // Jump straight to the page that holds element `id` (used by the nav). Pages before it are cleared;
 // the target and the pages after it are restored unburnt, so the stack can be reached again from any page.
 function jumpTo(id) {
-  if (narrow.matches || busy.value) return false
+  if (busy.value) return false
   const target = pages.indexOf(document.getElementById(id)?.closest('.page'))
   if (target < 0) return false
   pages.forEach((p, i) => {
@@ -166,7 +169,14 @@ function onTouchEnd(e) {
   if (touchY === null) return
   const dy = touchY - e.changedTouches[0].clientY
   touchY = null
-  if (dy > 40) turn()
+  if (dy <= 40) return
+  // On phones a page scrolls on its own: a swipe turns it only once the reader is at its end
+  if (narrow.matches && !atPageEnd()) return
+  turn()
+}
+function atPageEnd() {
+  const burn = pages[index.value]?.querySelector('.burn')
+  return !burn || burn.scrollTop + burn.clientHeight >= burn.scrollHeight - 4
 }
 
 // Keeps the flame layers the size of the viewport
@@ -375,13 +385,10 @@ onBeforeUnmount(() => {
 .turn:hover, .turn:focus-visible { background: var(--burgundy); color: var(--paper-hi); }
 .turn:disabled { opacity: .5; }
 
-/* Narrow screens: the pages flow one after another, without the burn */
+/* Phones: every page still burns. Its content scrolls inside the page, and the button sits above the end */
 @media (max-width: 900px) {
-  .burn-stack { height: auto; overflow: visible; }
-  .page { position: relative; inset: auto; height: auto; min-height: 100svh; overflow: visible; }
-  .page.gone { display: block; }
-  .burn { height: auto; min-height: 100svh; mask: none !important; -webkit-mask: none !important; }
-  .flame-fx, .turn { display: none; }
+  .burn { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: 96px; }
+  .burn::before { position: fixed; }
 }
 @media (prefers-reduced-motion: reduce) {
   .burn { mask: none !important; -webkit-mask: none !important; }
