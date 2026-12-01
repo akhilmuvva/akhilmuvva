@@ -104,7 +104,7 @@ function detachFire(el) {
 }
 
 function turn() {
-  if (busy.value || isLast.value) return
+  if (busy.value || isLast.value || narrow.matches) return
   const i = index.value
   const el = pages[i]
   if (!el) return
@@ -135,7 +135,7 @@ function turn() {
 // Jump straight to the page that holds element `id` (used by the nav). Pages before it are cleared;
 // the target and the pages after it are restored unburnt, so the stack can be reached again from any page.
 function jumpTo(id) {
-  if (busy.value) return false
+  if (narrow.matches || busy.value) return false
   const target = pages.indexOf(document.getElementById(id)?.closest('.page'))
   if (target < 0) return false
   pages.forEach((p, i) => {
@@ -169,14 +169,7 @@ function onTouchEnd(e) {
   if (touchY === null) return
   const dy = touchY - e.changedTouches[0].clientY
   touchY = null
-  if (dy <= 40) return
-  // On phones a page scrolls on its own: a swipe turns it only once the reader is at its end
-  if (narrow.matches && !atPageEnd()) return
-  turn()
-}
-function atPageEnd() {
-  const burn = pages[index.value]?.querySelector('.burn')
-  return !burn || burn.scrollTop + burn.clientHeight >= burn.scrollHeight - 4
+  if (dy > 40) turn()
 }
 
 // Keeps the flame layers the size of the viewport
@@ -385,10 +378,13 @@ onBeforeUnmount(() => {
 .turn:hover, .turn:focus-visible { background: var(--burgundy); color: var(--paper-hi); }
 .turn:disabled { opacity: .5; }
 
-/* Phones: every page still burns. Its content scrolls inside the page, and the button sits above the end */
+/* Narrow screens: the pages flow one after another, without the burn */
 @media (max-width: 900px) {
-  .burn { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: 96px; }
-  .burn::before { position: fixed; }
+  .burn-stack { height: auto; overflow: visible; }
+  .page { position: relative; inset: auto; height: auto; min-height: 100svh; overflow: visible; }
+  .page.gone { display: block; }
+  .burn { height: auto; min-height: 100svh; mask: none !important; -webkit-mask: none !important; }
+  .flame-fx, .turn { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .burn { mask: none !important; -webkit-mask: none !important; }
