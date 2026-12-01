@@ -51,6 +51,15 @@ function setPhase(i, p) {
   const fade = Math.min(1, p * 8, (1 - p) * 8)
   // Mask: the page is gone inside the front and fades back in just past it (the edge of the burn)
   setStops(`mg-${i}`, [[0, hole], [front, hole], [front + 0.025, 1], [1, 1]])
+  // Smoke: a grey-brown haze that starts at the burn line and thins out well past the flame
+  setStops(`sg-${i}`, [
+    [0, 0],
+    [front - 0.004, 0],
+    [front + 0.01, 0.22 * fade],
+    [front + 0.05, 0.16 * fade],
+    [front + 0.09, 0.07 * fade],
+    [front + 0.13, 0],
+  ])
   // Flame: white-hot at the burn line, then orange, then a charred band, then nothing
   setStops(`fg-${i}`, [
     [0, 0],
@@ -73,6 +82,11 @@ function attachFire(el, i) {
   fx.setAttribute('class', 'flame-fx')
   fx.setAttribute('aria-hidden', 'true')
   fx.setAttribute('focusable', 'false')
+  // Smoke first, so the flame sits on top of it
+  const smoke = document.createElementNS(NS, 'rect')
+  smoke.setAttribute('fill', `url(#sg-${i})`)
+  smoke.setAttribute('filter', `url(#sm-${i})`)
+  fx.appendChild(smoke)
   const rect = document.createElementNS(NS, 'rect')
   rect.setAttribute('fill', `url(#fg-${i})`)
   rect.setAttribute('filter', `url(#ff-${i})`)
@@ -167,6 +181,50 @@ function sizeFlames() {
   })
 }
 
+// A paper texture of soft creases, drawn once on a canvas and laid over every page
+function makeWrinkles(size = 1024) {
+  let seed = 7
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647
+  }
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const g = c.getContext('2d')
+  g.fillStyle = '#fff'
+  g.fillRect(0, 0, size, size)
+  g.lineCap = 'round'
+  for (let k = 0; k < 160; k++) {
+    let x = rnd() * size
+    let y = rnd() * size
+    let ang = rnd() * Math.PI * 2
+    const len = 40 + rnd() * 130
+    const steps = 12
+    const pts = [[x, y]]
+    for (let s = 0; s < steps; s++) {
+      ang += (rnd() - 0.5) * 0.9
+      x += (Math.cos(ang) * len) / steps
+      y += (Math.sin(ang) * len) / steps
+      pts.push([x, y])
+    }
+    const path = (dx) => {
+      g.beginPath()
+      pts.forEach(([px, py], n) => (n ? g.lineTo(px + dx, py) : g.moveTo(px + dx, py)))
+      g.stroke()
+    }
+    // a dark fold, with a light ridge beside it
+    g.filter = 'blur(1.4px)'
+    g.lineWidth = 1.5 + rnd() * 2.5
+    g.strokeStyle = `rgba(90, 70, 50, ${0.1 + rnd() * 0.12})`
+    path(0)
+    g.lineWidth = 2
+    g.strokeStyle = 'rgba(255, 255, 255, 0.3)'
+    path(2.5)
+    g.filter = 'none'
+  }
+  return c.toDataURL('image/png')
+}
+
 function layout() {
   W.value = Math.ceil(innerWidth)
   H.value = Math.ceil(innerHeight)
@@ -179,6 +237,7 @@ onMounted(() => {
   pages.forEach((el, i) => {
     el.style.zIndex = String(pages.length - i)
   })
+  root.value.style.setProperty('--wrinkle', `url(${makeWrinkles()})`)
   window.addEventListener('keydown', onKey)
   window.addEventListener('resize', layout)
 })
@@ -221,6 +280,23 @@ onBeforeUnmount(() => {
         <!-- Flame: a hot line at the burn edge, orange flame above it, then charred paper. The edge warp is the
              same as the burn mask, so the flame sits exactly on the burn line. A second, animated warp makes
              the flame lick upward in tongues, and a soft halo adds the glow -->
+        <!-- Smoke: a wide, thin haze that rises from the burn line, wisps and fades -->
+        <radialGradient :id="`sg-${i}`" gradientUnits="userSpaceOnUse" cx="0" :cy="H" :r="D" fx="0" :fy="H">
+          <stop offset="0" stop-color="#5e4f44" stop-opacity="0" />
+          <stop offset="0" stop-color="#5e4f44" stop-opacity="0" />
+          <stop offset="0.01" stop-color="#5e4f44" stop-opacity="0.22" />
+          <stop offset="0.05" stop-color="#7d6d60" stop-opacity="0.16" />
+          <stop offset="0.09" stop-color="#a89a8a" stop-opacity="0.07" />
+          <stop offset="0.13" stop-color="#c9bdac" stop-opacity="0" />
+        </radialGradient>
+        <filter :id="`sm-${i}`" filterUnits="userSpaceOnUse" :x="-PAD" :y="-PAD" :width="W + PAD * 2" :height="H + PAD * 2" color-interpolation-filters="sRGB">
+          <feTurbulence type="fractalNoise" baseFrequency="0.004 0.012" numOctaves="3" :seed="i * 13 + 7" result="wisp" color-interpolation-filters="sRGB">
+            <animate attributeName="baseFrequency" dur="6s" values="0.004 0.012;0.0055 0.015;0.004 0.012" repeatCount="indefinite" />
+          </feTurbulence>
+          <feDisplacementMap in="SourceGraphic" in2="wisp" scale="150" xChannelSelector="R" yChannelSelector="G" result="drift" color-interpolation-filters="sRGB" />
+          <feGaussianBlur in="drift" stdDeviation="10" result="soft" color-interpolation-filters="sRGB" />
+          <feOffset in="soft" dx="0" dy="-24" result="rise" color-interpolation-filters="sRGB" />
+        </filter>
         <radialGradient :id="`fg-${i}`" gradientUnits="userSpaceOnUse" cx="0" :cy="H" :r="D" fx="0" :fy="H">
           <stop offset="0" stop-color="#ffd27a" stop-opacity="0" />
           <stop offset="0" stop-color="#ffd27a" stop-opacity="0" />
@@ -261,6 +337,12 @@ onBeforeUnmount(() => {
 .page { position: absolute; inset: 0; overflow: hidden; }
 .page.gone { display: none; }
 .burn { position: relative; height: 100%; background: var(--sheet); }
+/* Soft creases over the paper: multiplied in, so the text underneath keeps its colour */
+.burn::before {
+  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background-image: var(--wrinkle); background-size: 1024px 1024px;
+  mix-blend-mode: multiply; opacity: .4;
+}
 .flame-fx {
   position: absolute; left: 0; top: 0; width: 100%; height: 100%;
   pointer-events: none;
