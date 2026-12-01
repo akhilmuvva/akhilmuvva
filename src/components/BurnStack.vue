@@ -55,9 +55,9 @@ function setPhase(i, p) {
   setStops(`sg-${i}`, [
     [0, 0],
     [front - 0.004, 0],
-    [front + 0.01, 0.22 * fade],
-    [front + 0.05, 0.16 * fade],
-    [front + 0.09, 0.07 * fade],
+    [front + 0.01, 0.42 * fade],
+    [front + 0.05, 0.3 * fade],
+    [front + 0.09, 0.14 * fade],
     [front + 0.13, 0],
   ])
   // Flame: white-hot at the burn line, then orange, then a charred band, then nothing
@@ -173,11 +173,13 @@ function onTouchEnd(e) {
 function sizeFlames() {
   root.value?.querySelectorAll('.flame-fx').forEach((fx) => {
     fx.setAttribute('viewBox', `0 0 ${W.value} ${H.value}`)
-    const r = fx.querySelector('rect')
-    r.setAttribute('x', String(-PAD))
-    r.setAttribute('y', String(-PAD))
-    r.setAttribute('width', String(W.value + PAD * 2))
-    r.setAttribute('height', String(H.value + PAD * 2))
+    // Every layer in the fire (smoke, then flame) covers the whole viewport
+    fx.querySelectorAll('rect').forEach((r) => {
+      r.setAttribute('x', String(-PAD))
+      r.setAttribute('y', String(-PAD))
+      r.setAttribute('width', String(W.value + PAD * 2))
+      r.setAttribute('height', String(H.value + PAD * 2))
+    })
   })
 }
 
@@ -300,9 +302,9 @@ onBeforeUnmount(() => {
         <radialGradient :id="`sg-${i}`" gradientUnits="userSpaceOnUse" cx="0" :cy="H" :r="D" fx="0" :fy="H">
           <stop offset="0" stop-color="#5e4f44" stop-opacity="0" />
           <stop offset="0" stop-color="#5e4f44" stop-opacity="0" />
-          <stop offset="0.01" stop-color="#5e4f44" stop-opacity="0.22" />
-          <stop offset="0.05" stop-color="#7d6d60" stop-opacity="0.16" />
-          <stop offset="0.09" stop-color="#a89a8a" stop-opacity="0.07" />
+          <stop offset="0.01" stop-color="#5e4f44" stop-opacity="0.42" />
+          <stop offset="0.05" stop-color="#7d6d60" stop-opacity="0.3" />
+          <stop offset="0.09" stop-color="#a89a8a" stop-opacity="0.14" />
           <stop offset="0.13" stop-color="#c9bdac" stop-opacity="0" />
         </radialGradient>
         <filter :id="`sm-${i}`" filterUnits="userSpaceOnUse" :x="-PAD" :y="-PAD" :width="W + PAD * 2" :height="H + PAD * 2" color-interpolation-filters="sRGB">
