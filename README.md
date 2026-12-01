@@ -42,4 +42,4 @@ IEEE iSSSC 2025 · [IEEE Xplore](https://ieeexplore.ieee.org/document/11389114) 
 
 ### 📫 Connect
 
-[LinkedIn](https://www.linkedin.com/in/akhilmuvva) · [PolyLance](https://polylance.codes)
+[Portfolio](https://akhilmuvva.github.io/akhilmuvva/) · [LinkedIn](https://www.linkedin.com/in/akhilmuvva) · [PolyLance](https://polylance.codes)
