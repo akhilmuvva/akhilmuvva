@@ -1,7 +1,7 @@
 <script setup>
-// A stack of full-screen pages. The top page turns when the reader asks for the next one: it burns
-// away with a flame edge, and the page under it is revealed. The turn is driven by a button, the wheel,
-// keys or a swipe on the stack itself, not by window scroll, so it works in any scroll container.
+// A stack of full-screen pages. The top page turns when the reader asks for the next one: a fire catches
+// in the bottom-left corner and spreads across the page, leaving a charred, flickering edge. The turn is
+// driven by a button, the wheel, keys or a swipe on the stack itself, not by window scroll.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 const props = defineProps({ count: { type: Number, required: true } })
@@ -9,13 +9,15 @@ const props = defineProps({ count: { type: Number, required: true } })
 const root = ref(null)
 const W = ref(1440)
 const H = ref(900)
+const D = computed(() => Math.hypot(W.value, H.value)) // corner to far corner: the fire must cover this
 const index = ref(0) // the page on top
 const busy = ref(false)
 const isLast = computed(() => index.value >= props.count - 1)
 
-const TURN_MS = 1600 // how long one burn takes
+const TURN_MS = 2200 // how long one burn takes, ignition to ash
 const COOLDOWN_MS = 700 // ignore wheel momentum right after a turn
-const EDGE = 0.024 // width of the flame band, in noise units
+const PAD = 300 // filters and masks run past the page so the warped edge never hits a boundary
+const NS = 'http://www.w3.org/2000/svg'
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)')
 const narrow = matchMedia('(max-width: 900px)')
@@ -25,15 +27,65 @@ let frame = 0
 let lastEnd = 0
 let touchY = null
 
-// p runs 0 to 1: how far the burn has swept across page i
+const clamp01 = (x) => Math.min(1, Math.max(0, x))
+
+// Sets the offset and opacity of each stop in a gradient, in order
+function setStops(id, stops) {
+  const g = document.getElementById(id)
+  if (!g) return
+  const els = g.querySelectorAll('stop')
+  stops.forEach(([offset, opacity], k) => {
+    const s = els[k]
+    if (!s) return
+    s.setAttribute('offset', clamp01(offset).toFixed(4))
+    s.setAttribute('stop-opacity', clamp01(opacity).toFixed(3))
+  })
+}
+
+// p runs 0 to 1. The fire starts at the bottom-left corner, so the burn front is a ring that grows
+// outward from there. Distances are fractions of D, the corner-to-corner length.
 function setPhase(i, p) {
-  const set = (id, intercept) => {
-    const el = document.getElementById(id)
-    if (el) el.setAttribute('intercept', intercept.toFixed(4))
-  }
-  set(`bfa-${i}`, 0.5 - 30 * p) // burnt where the noise is below p
-  set(`ffa-${i}`, 0.5 - 30 * (p - EDGE)) // flame band: just past the burn line
-  set(`ffb-${i}`, 0.5 + 30 * p)
+  const front = p * 1.04 // how far the fire has reached, as a share of D
+  const hole = p > 0 ? 0 : 1 // before ignition the page is whole
+  // The flame and char fade in at ignition and out at the end
+  const fade = Math.min(1, p * 8, (1 - p) * 8)
+  // Mask: the page is gone inside the front and fades back in just past it (the edge of the burn)
+  setStops(`mg-${i}`, [[0, hole], [front, hole], [front + 0.025, 1], [1, 1]])
+  // Flame: white-hot at the burn line, then orange, then a charred band, then nothing
+  setStops(`fg-${i}`, [
+    [0, 0],
+    [front - 0.003, 0],
+    [front, fade],
+    [front + 0.012, 0.95 * fade],
+    [front + 0.03, 0.75 * fade],
+    [front + 0.055, 0.5 * fade],
+    [front + 0.09, 0],
+  ])
+}
+
+// The mask and the flame filter are attached only to the page that is burning. Resting pages carry no
+// filters, so the costly SVG noise is computed for one page at a time.
+function attachFire(el, i) {
+  const burn = el.querySelector('.burn')
+  burn.style.mask = `url(#burn-${i})`
+  burn.style.webkitMask = `url(#burn-${i})`
+  const fx = document.createElementNS(NS, 'svg')
+  fx.setAttribute('class', 'flame-fx')
+  fx.setAttribute('aria-hidden', 'true')
+  fx.setAttribute('focusable', 'false')
+  const rect = document.createElementNS(NS, 'rect')
+  rect.setAttribute('fill', `url(#fg-${i})`)
+  rect.setAttribute('filter', `url(#ff-${i})`)
+  fx.appendChild(rect)
+  el.appendChild(fx)
+  sizeFlames()
+}
+
+function detachFire(el) {
+  const burn = el.querySelector('.burn')
+  burn.style.mask = ''
+  burn.style.webkitMask = ''
+  el.querySelectorAll('.flame-fx').forEach((fx) => fx.remove())
 }
 
 function turn() {
@@ -43,14 +95,18 @@ function turn() {
   if (!el) return
   busy.value = true
   const instant = reduce.matches
+  setPhase(i, 0)
+  if (!instant) attachFire(el, i)
   const start = performance.now()
   const step = (now) => {
     const t = instant ? 1 : Math.min(1, (now - start) / TURN_MS)
-    setPhase(i, t)
+    // Slow ignition, then the fire spreads faster as it takes hold
+    setPhase(i, instant ? 1 : Math.pow(t, 1.5))
     if (t < 1) {
       frame = requestAnimationFrame(step)
       return
     }
+    detachFire(el)
     el.classList.add('gone')
     index.value = i + 1
     busy.value = false
@@ -66,12 +122,7 @@ function jumpTo(id) {
   const target = pages.indexOf(document.getElementById(id)?.closest('.page'))
   if (target < 0) return false
   pages.forEach((p, i) => {
-    if (i < target) {
-      p.classList.add('gone')
-      return
-    }
-    p.classList.remove('gone')
-    if (i < pages.length - 1) setPhase(i, 0)
+    p.classList.toggle('gone', i < target)
   })
   index.value = target
   return true
@@ -104,9 +155,22 @@ function onTouchEnd(e) {
   if (dy > 40) turn()
 }
 
+// Keeps the flame layers the size of the viewport
+function sizeFlames() {
+  root.value?.querySelectorAll('.flame-fx').forEach((fx) => {
+    fx.setAttribute('viewBox', `0 0 ${W.value} ${H.value}`)
+    const r = fx.querySelector('rect')
+    r.setAttribute('x', String(-PAD))
+    r.setAttribute('y', String(-PAD))
+    r.setAttribute('width', String(W.value + PAD * 2))
+    r.setAttribute('height', String(H.value + PAD * 2))
+  })
+}
+
 function layout() {
   W.value = Math.ceil(innerWidth)
   H.value = Math.ceil(innerHeight)
+  sizeFlames()
 }
 
 onMounted(() => {
@@ -114,16 +178,6 @@ onMounted(() => {
   pages = Array.from(root.value.querySelectorAll(':scope > .page'))
   pages.forEach((el, i) => {
     el.style.zIndex = String(pages.length - i)
-    if (i === pages.length - 1) return
-    setPhase(i, 0)
-    const burn = el.querySelector('.burn')
-    burn.style.mask = `url(#burn-${i})`
-    burn.style.webkitMask = `url(#burn-${i})`
-    const flame = document.createElement('div')
-    flame.className = 'flame'
-    flame.style.mask = `url(#flame-${i})`
-    flame.style.webkitMask = `url(#flame-${i})`
-    el.appendChild(flame)
   })
   window.addEventListener('keydown', onKey)
   window.addEventListener('resize', layout)
@@ -146,33 +200,51 @@ onBeforeUnmount(() => {
   >
     <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
       <g v-for="(_, i) in Math.max(0, count - 1)" :key="i">
-        <!-- Burn: visible where the noise is above the burn line -->
-        <filter :id="`bf-${i}`" filterUnits="userSpaceOnUse" x="0" y="0" :width="W" :height="H" color-interpolation-filters="sRGB">
-          <feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="3" :seed="i * 7 + 3" result="n" />
-          <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0" result="nA" />
-          <feComponentTransfer in="nA">
-            <feFuncA :id="`bfa-${i}`" type="linear" slope="30" intercept="0.5" />
-          </feComponentTransfer>
+        <!-- Burn mask: the fire ignites at the bottom-left corner. The gradient sets where the page is gone;
+             the two filters warp that edge into a rough, uneven char line -->
+        <radialGradient :id="`mg-${i}`" gradientUnits="userSpaceOnUse" cx="0" :cy="H" :r="D" fx="0" :fy="H">
+          <stop offset="0" stop-color="#000" stop-opacity="1" />
+          <stop offset="0" stop-color="#000" stop-opacity="1" />
+          <stop offset="0.025" stop-color="#000" stop-opacity="1" />
+          <stop offset="1" stop-color="#000" stop-opacity="1" />
+        </radialGradient>
+        <filter :id="`bf-${i}`" filterUnits="userSpaceOnUse" :x="-PAD" :y="-PAD" :width="W + PAD * 2" :height="H + PAD * 2" color-interpolation-filters="sRGB">
+          <feTurbulence type="fractalNoise" baseFrequency="0.006" numOctaves="2" :seed="i * 7 + 3" result="big" />
+          <feDisplacementMap in="SourceGraphic" in2="big" scale="220" xChannelSelector="R" yChannelSelector="G" result="warp" />
+          <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="3" :seed="i * 7 + 4" result="fine" />
+          <feDisplacementMap in="warp" in2="fine" scale="54" xChannelSelector="R" yChannelSelector="G" />
         </filter>
-        <mask :id="`burn-${i}`" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="0" y="0" :width="W" :height="H" style="mask-type: alpha">
-          <rect x="0" y="0" :width="W" :height="H" fill="#000" :filter="`url(#bf-${i})`" />
+        <mask :id="`burn-${i}`" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" :x="-PAD" :y="-PAD" :width="W + PAD * 2" :height="H + PAD * 2" style="mask-type: alpha">
+          <rect :x="-PAD" :y="-PAD" :width="W + PAD * 2" :height="H + PAD * 2" :fill="`url(#mg-${i})`" :filter="`url(#bf-${i})`" />
         </mask>
 
-        <!-- Flame: the thin band of noise just behind the burn line -->
-        <filter :id="`ff-${i}`" filterUnits="userSpaceOnUse" x="0" y="0" :width="W" :height="H" color-interpolation-filters="sRGB">
-          <feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="3" :seed="i * 7 + 3" result="n" />
-          <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0" result="nA" />
-          <feComponentTransfer in="nA" result="a1">
-            <feFuncA :id="`ffa-${i}`" type="linear" slope="30" intercept="0.5" />
-          </feComponentTransfer>
-          <feComponentTransfer in="nA" result="a2">
-            <feFuncA :id="`ffb-${i}`" type="linear" slope="-30" intercept="0.5" />
-          </feComponentTransfer>
-          <feComposite in="a1" in2="a2" operator="in" />
+        <!-- Flame: a hot line at the burn edge, orange flame above it, then charred paper. The edge warp is the
+             same as the burn mask, so the flame sits exactly on the burn line. A second, animated warp makes
+             the flame lick upward in tongues, and a soft halo adds the glow -->
+        <radialGradient :id="`fg-${i}`" gradientUnits="userSpaceOnUse" cx="0" :cy="H" :r="D" fx="0" :fy="H">
+          <stop offset="0" stop-color="#fff3c4" stop-opacity="0" />
+          <stop offset="0" stop-color="#fff3c4" stop-opacity="0" />
+          <stop offset="0" stop-color="#fff3c4" stop-opacity="1" />
+          <stop offset="0.012" stop-color="#ffb347" stop-opacity="0.95" />
+          <stop offset="0.03" stop-color="#e9612b" stop-opacity="0.75" />
+          <stop offset="0.055" stop-color="#5a1a10" stop-opacity="0.5" />
+          <stop offset="0.09" stop-color="#2a0d08" stop-opacity="0" />
+        </radialGradient>
+        <filter :id="`ff-${i}`" filterUnits="userSpaceOnUse" :x="-PAD" :y="-PAD" :width="W + PAD * 2" :height="H + PAD * 2" color-interpolation-filters="sRGB">
+          <feTurbulence type="fractalNoise" baseFrequency="0.006" numOctaves="2" :seed="i * 7 + 3" result="big" />
+          <feDisplacementMap in="SourceGraphic" in2="big" scale="220" xChannelSelector="R" yChannelSelector="G" result="warp" />
+          <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="3" :seed="i * 7 + 4" result="fine" />
+          <feDisplacementMap in="warp" in2="fine" scale="54" xChannelSelector="R" yChannelSelector="G" result="edge" />
+          <feTurbulence type="fractalNoise" baseFrequency="0.035 0.008" numOctaves="2" :seed="i * 11 + 5" result="lick">
+            <animate attributeName="baseFrequency" dur="0.9s" values="0.035 0.008;0.046 0.011;0.03 0.007;0.035 0.008" repeatCount="indefinite" />
+          </feTurbulence>
+          <feDisplacementMap in="edge" in2="lick" scale="26" xChannelSelector="R" yChannelSelector="G" result="tongue" />
+          <feGaussianBlur in="tongue" stdDeviation="7" result="halo" />
+          <feMerge>
+            <feMergeNode in="halo" />
+            <feMergeNode in="tongue" />
+          </feMerge>
         </filter>
-        <mask :id="`flame-${i}`" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="0" y="0" :width="W" :height="H" style="mask-type: alpha">
-          <rect x="0" y="0" :width="W" :height="H" fill="#000" :filter="`url(#ff-${i})`" />
-        </mask>
       </g>
     </svg>
 
@@ -183,22 +255,15 @@ onBeforeUnmount(() => {
 </template>
 
 <style>
-/* Global on purpose: the flame element is created in script, so scoped styles would not reach it */
+/* Global on purpose: the flame layers are created in script, so scoped styles would not reach them */
 .defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .burn-stack { position: relative; height: 100svh; overflow: hidden; }
 .page { position: absolute; inset: 0; overflow: hidden; }
 .page.gone { display: none; }
 .burn { position: relative; height: 100%; background: var(--sheet); }
-.flame {
-  position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(ellipse 60% 70% at 50% 60%, #fff3c4 0%, #ffb347 30%, #e9612b 60%, #7d1f1a 90%, transparent 100%);
-  opacity: .95;
-  animation: flicker .38s ease-in-out infinite alternate;
-  transform-origin: 50% 100%;
-}
-@keyframes flicker {
-  0% { opacity: .9; transform: scaleY(1); }
-  100% { opacity: 1; transform: scaleY(1.03); }
+.flame-fx {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+  pointer-events: none;
 }
 .turn {
   position: absolute; left: 50%; bottom: clamp(18px, 3vh, 32px); transform: translateX(-50%); z-index: 999;
@@ -216,10 +281,10 @@ onBeforeUnmount(() => {
   .page { position: relative; inset: auto; height: auto; min-height: 100svh; overflow: visible; }
   .page.gone { display: block; }
   .burn { height: auto; min-height: 100svh; mask: none !important; -webkit-mask: none !important; }
-  .flame, .turn { display: none; }
+  .flame-fx, .turn { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .burn { mask: none !important; -webkit-mask: none !important; }
-  .flame { display: none; }
+  .flame-fx { display: none; }
 }
 </style>
