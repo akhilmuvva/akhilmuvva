@@ -181,47 +181,63 @@ function sizeFlames() {
   })
 }
 
-// A paper texture of soft creases, drawn once on a canvas and laid over every page
-function makeWrinkles(size = 1024) {
-  let seed = 7
+// A paper surface: soft, rough folds from smooth repeating noise, shaded like light falling across crumpled
+// paper. It only darkens, never brightens, so there are no highlight lines. Drawn once and laid over the pages.
+function makeWrinkles(size = 512) {
+  let seed = 11
   const rnd = () => {
     seed = (seed * 16807) % 2147483647
     return seed / 2147483647
   }
+  // Smooth value noise on a grid of `cells` cells that wraps around, so the tile repeats without a seam
+  const layer = (cells, amp) => {
+    const grid = Array.from({ length: cells * cells }, rnd)
+    const at = (x, y) => grid[((y % cells) + cells) % cells * cells + (((x % cells) + cells) % cells)]
+    const f = (u, v) => {
+      const x0 = Math.floor(u)
+      const y0 = Math.floor(v)
+      const fx = u - x0
+      const fy = v - y0
+      const sx = fx * fx * (3 - 2 * fx)
+      const sy = fy * fy * (3 - 2 * fy)
+      const a = at(x0, y0)
+      const b = at(x0 + 1, y0)
+      const c = at(x0, y0 + 1)
+      const d = at(x0 + 1, y0 + 1)
+      return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy
+    }
+    return { f, cells, amp }
+  }
+  const layers = [layer(3, 1), layer(6, 0.5), layer(12, 0.25), layer(24, 0.12)]
+
+  // Height of the paper at each pixel
+  const H = new Float32Array(size * size)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let h = 0
+      for (const l of layers) h += l.amp * l.f((x / size) * l.cells, (y / size) * l.cells)
+      H[y * size + x] = h
+    }
+  }
+  const at = (x, y) => H[((y + size) % size) * size + ((x + size) % size)]
+
+  // Light from the top left: slopes that face away are shaded, and nothing is lifted above white
   const c = document.createElement('canvas')
   c.width = c.height = size
   const g = c.getContext('2d')
-  g.fillStyle = '#fff'
-  g.fillRect(0, 0, size, size)
-  g.lineCap = 'round'
-  for (let k = 0; k < 160; k++) {
-    let x = rnd() * size
-    let y = rnd() * size
-    let ang = rnd() * Math.PI * 2
-    const len = 40 + rnd() * 130
-    const steps = 12
-    const pts = [[x, y]]
-    for (let s = 0; s < steps; s++) {
-      ang += (rnd() - 0.5) * 0.9
-      x += (Math.cos(ang) * len) / steps
-      y += (Math.sin(ang) * len) / steps
-      pts.push([x, y])
+  const img = g.createImageData(size, size)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = at(x + 1, y) - at(x - 1, y)
+      const dy = at(x, y + 1) - at(x, y - 1)
+      const shade = -(dx + dy) * 3 + (rnd() - 0.5) * 0.05
+      const v = Math.round(255 * Math.min(1, Math.max(0.72, 1 + shade)))
+      const i = (y * size + x) * 4
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v
+      img.data[i + 3] = 255
     }
-    const path = (dx) => {
-      g.beginPath()
-      pts.forEach(([px, py], n) => (n ? g.lineTo(px + dx, py) : g.moveTo(px + dx, py)))
-      g.stroke()
-    }
-    // a dark fold, with a light ridge beside it
-    g.filter = 'blur(1.4px)'
-    g.lineWidth = 1.5 + rnd() * 2.5
-    g.strokeStyle = `rgba(90, 70, 50, ${0.1 + rnd() * 0.12})`
-    path(0)
-    g.lineWidth = 2
-    g.strokeStyle = 'rgba(255, 255, 255, 0.3)'
-    path(2.5)
-    g.filter = 'none'
   }
+  g.putImageData(img, 0, 0)
   return c.toDataURL('image/png')
 }
 
@@ -340,8 +356,8 @@ onBeforeUnmount(() => {
 /* Soft creases over the paper: multiplied in, so the text underneath keeps its colour */
 .burn::before {
   content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
-  background-image: var(--wrinkle); background-size: 1024px 1024px;
-  mix-blend-mode: multiply; opacity: .4;
+  background-image: var(--wrinkle); background-size: 640px 640px;
+  mix-blend-mode: multiply; opacity: .35;
 }
 .flame-fx {
   position: absolute; left: 0; top: 0; width: 100%; height: 100%;
