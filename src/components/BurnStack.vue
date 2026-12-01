@@ -222,9 +222,9 @@ onBeforeUnmount(() => {
              same as the burn mask, so the flame sits exactly on the burn line. A second, animated warp makes
              the flame lick upward in tongues, and a soft halo adds the glow -->
         <radialGradient :id="`fg-${i}`" gradientUnits="userSpaceOnUse" cx="0" :cy="H" :r="D" fx="0" :fy="H">
-          <stop offset="0" stop-color="#fff3c4" stop-opacity="0" />
-          <stop offset="0" stop-color="#fff3c4" stop-opacity="0" />
-          <stop offset="0" stop-color="#fff3c4" stop-opacity="1" />
+          <stop offset="0" stop-color="#ffd27a" stop-opacity="0" />
+          <stop offset="0" stop-color="#ffd27a" stop-opacity="0" />
+          <stop offset="0" stop-color="#ffd27a" stop-opacity="1" />
           <stop offset="0.012" stop-color="#ffb347" stop-opacity="0.95" />
           <stop offset="0.03" stop-color="#e9612b" stop-opacity="0.75" />
           <stop offset="0.055" stop-color="#5a1a10" stop-opacity="0.5" />
@@ -234,12 +234,12 @@ onBeforeUnmount(() => {
           <feTurbulence type="fractalNoise" baseFrequency="0.006" numOctaves="2" :seed="i * 7 + 3" result="big" />
           <feDisplacementMap in="SourceGraphic" in2="big" scale="220" xChannelSelector="R" yChannelSelector="G" result="warp" />
           <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="3" :seed="i * 7 + 4" result="fine" />
-          <feDisplacementMap in="warp" in2="fine" scale="54" xChannelSelector="R" yChannelSelector="G" result="edge" />
-          <feTurbulence type="fractalNoise" baseFrequency="0.035 0.008" numOctaves="2" :seed="i * 11 + 5" result="lick">
+          <feDisplacementMap in="warp" in2="fine" scale="54" xChannelSelector="R" yChannelSelector="G" result="edge" color-interpolation-filters="sRGB" />
+          <feTurbulence type="fractalNoise" baseFrequency="0.035 0.008" numOctaves="2" :seed="i * 11 + 5" result="lick" color-interpolation-filters="sRGB">
             <animate attributeName="baseFrequency" dur="0.9s" values="0.035 0.008;0.046 0.011;0.03 0.007;0.035 0.008" repeatCount="indefinite" />
           </feTurbulence>
-          <feDisplacementMap in="edge" in2="lick" scale="26" xChannelSelector="R" yChannelSelector="G" result="tongue" />
-          <feGaussianBlur in="tongue" stdDeviation="7" result="halo" />
+          <feDisplacementMap in="edge" in2="lick" scale="26" xChannelSelector="R" yChannelSelector="G" result="tongue" color-interpolation-filters="sRGB" />
+          <feGaussianBlur in="tongue" stdDeviation="7" result="halo" color-interpolation-filters="sRGB" />
           <feMerge>
             <feMergeNode in="halo" />
             <feMergeNode in="tongue" />
