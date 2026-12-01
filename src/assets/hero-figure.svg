@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800" width="600" height="800">
+  <!-- floor shadow -->
+  <ellipse cx="300" cy="752" rx="230" ry="22" fill="#4a1420" opacity=".18"/>
+  <!-- stool -->
+  <rect x="180" y="452" width="232" height="22" rx="6" fill="#9a7a3c"/>
+  <rect x="200" y="472" width="12" height="270" fill="#6e5426"/>
+  <rect x="380" y="472" width="12" height="270" fill="#6e5426"/>
+  <rect x="212" y="630" width="176" height="10" fill="#6e5426"/>
+  <!-- far leg -->
+  <path d="M252,470 L292,470 L300,705 L262,705 Z" fill="#8f8477"/>
+  <!-- near leg: thigh then shin -->
+  <path d="M214,424 L420,428 L428,476 L214,482 Z" fill="#8f8477"/>
+  <path d="M384,470 L440,470 L430,704 L396,704 Z" fill="#8f8477"/>
+  <!-- socks -->
+  <rect x="264" y="692" width="36" height="20" fill="#2b1218"/>
+  <rect x="400" y="692" width="34" height="20" fill="#2b1218"/>
+  <!-- shoes -->
+  <ellipse cx="292" cy="722" rx="62" ry="20" fill="#f5efe2"/>
+  <ellipse cx="424" cy="722" rx="62" ry="20" fill="#f5efe2"/>
+  <path d="M236,730 Q290,742 352,728" stroke="#c2a46a" stroke-width="5" fill="none"/>
+  <!-- torso (shirt) -->
+  <path d="M218,262 Q300,222 382,262 L398,438 Q300,462 212,434 Z" fill="#6b1f2a"/>
+  <!-- check lines on shirt -->
+  <g stroke="#c2a46a" stroke-width="3" opacity=".55" fill="none">
+    <path d="M226,300 L390,300"/><path d="M222,340 L394,340"/><path d="M218,380 L396,380"/>
+    <path d="M260,240 L262,450"/><path d="M304,236 L306,456"/><path d="M348,240 L350,454"/>
+  </g>
+  <!-- collar -->
+  <path d="M276,240 L300,268 L324,240 Z" fill="#e7dfcd"/>
+  <!-- arm down to clasped hands -->
+  <path d="M222,262 Q198,340 214,412 L252,408 Q238,330 252,270 Z" fill="#6b1f2a"/>
+  <!-- neck -->
+  <rect x="286" y="206" width="30" height="34" fill="#8a5a3c"/>
+  <!-- head -->
+  <ellipse cx="300" cy="166" rx="52" ry="58" fill="#8a5a3c"/>
+  <!-- ear -->
+  <ellipse cx="352" cy="176" rx="9" ry="14" fill="#7a4d32"/>
+  <!-- hair with quiff -->
+  <path d="M246,166 Q236,96 290,92 Q318,70 352,92 Q368,112 356,150 Q344,128 300,126 Q266,128 246,166 Z" fill="#1d0c10"/>
+  <!-- face details: brow, eye, nose, mouth -->
+  <path d="M262,146 Q276,138 290,146" stroke="#1d0c10" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <ellipse cx="276" cy="162" rx="6" ry="4" fill="#1d0c10"/>
+  <path d="M302,166 Q296,182 304,186" stroke="#6e3d28" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <path d="M280,200 Q294,206 310,198" stroke="#1d0c10" stroke-width="3" fill="none" stroke-linecap="round" opacity=".6"/>
+  <!-- clasped hands on the knee -->
+  <ellipse cx="282" cy="402" rx="34" ry="24" fill="#8a5a3c"/>
+  <ellipse cx="316" cy="404" rx="30" ry="22" fill="#7a4d32"/>
+  <!-- watch -->
+  <rect x="304" y="420" width="20" height="16" rx="3" fill="#e7dfcd" stroke="#9a7a3c" stroke-width="2"/>
+</svg>
