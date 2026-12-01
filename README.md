@@ -4,7 +4,7 @@
 
 I build backend and security infrastructure for Web3, mostly in **Rust on the Internet Computer (ICP)**.
 
-- 🔐 Building **deZK.id**, an on-chain wallet trust & reputation protocol: 7 Rust canisters on ICP mainnet, threshold-ECDSA attestations, mainnet latency cut from 33s → 3.4s
+- 🔐 Building **deZK.id**, an on-chain wallet trust & reputation protocol: 7 Rust canisters on ICP mainnet, threshold-ECDSA attestations
 - 🧠 Leading **PetitionAI**, DAO-governed AI learning on ICP
 - 🌐 Founder of **[PolyLance](https://polylance.codes)**, a decentralized freelance marketplace on Polygon
 - 🎓 B.Tech, Cybersecurity & Blockchain @ Centurion University ('27)
