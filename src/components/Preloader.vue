@@ -6,11 +6,13 @@ const props = defineProps({ reduce: Boolean })
 const emit = defineEmits(['done'])
 const root = ref(null)
 const count = ref(0)
+const gone = ref(false)
 
 onMounted(async () => {
   const fonts = document.fonts ? document.fonts.ready.catch(() => {}) : Promise.resolve()
   if (props.reduce) {
     await fonts
+    gone.value = true
     emit('done')
     return
   }
@@ -20,12 +22,14 @@ onMounted(async () => {
     anime({ targets: c, v: 100, duration: 1500, easing: 'easeInOutCubic', round: 1, update: () => (count.value = c.v) }).finished,
   ])
   await anime({ targets: root.value, opacity: [1, 0], duration: 600, easing: 'easeOutQuad' }).finished
+  // Remove the overlay from the layout, so it stops catching wheel and pointer events
+  gone.value = true
   emit('done')
 })
 </script>
 
 <template>
-  <div ref="root" class="pre" aria-hidden="true">
+  <div v-if="!gone" ref="root" class="pre" aria-hidden="true">
     <span class="mono">Loading</span>
     <span class="count num">{{ String(count).padStart(3, '0') }}</span>
     <span class="bar"><b :style="{ transform: `scaleX(${count / 100})` }" /></span>

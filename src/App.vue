@@ -6,7 +6,6 @@ import { wipe } from './motion/wipe.js'
 import Preloader from './components/Preloader.vue'
 import TopBar from './components/TopBar.vue'
 import Hero from './components/Hero.vue'
-import TornEdge from './components/TornEdge.vue'
 import BurnStack from './components/BurnStack.vue'
 import Chapter from './components/Chapter.vue'
 import ProofSection from './components/ProofSection.vue'
@@ -19,6 +18,7 @@ import ResumeView from './components/ResumeView.vue'
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const curtain = ref(null)
+const stack = ref(null)
 const view = ref('home') // home | project | resume
 const index = ref(0)
 const hover = ref(-1)
@@ -59,10 +59,10 @@ const openProject = (i) => go({ view: 'project', index: i }, projects[i].slug)
 const openResume = () => go({ view: 'resume' }, 'resume')
 const close = () => go({ view: 'home' }, '')
 
+// Every section is a page in the stack, so the nav jumps to the page that holds the section
 function scrollTo(id) {
-  const behavior = reduce ? 'auto' : 'smooth'
-  if (id === 'top') return window.scrollTo({ top: 0, behavior })
-  document.getElementById(id)?.scrollIntoView({ behavior })
+  if (stack.value?.jumpTo(id)) return
+  document.getElementById(id)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' })
 }
 
 // The page underneath stays put while a case study or the résumé is open.
@@ -82,21 +82,19 @@ onBeforeUnmount(() => window.removeEventListener('popstate', onPop))
   <TopBar :profile="profile" :ready="ready" @nav="scrollTo" @resume="openResume" />
 
   <main>
-    <BurnStack :count="projects.length + 1">
-      <div class="page"><div class="burn"><Hero :profile="profile" :ready="ready" /></div></div>
+    <!-- Every section is a page: hero, the projects, research, commits, then the footer -->
+    <BurnStack ref="stack" :count="projects.length + 4">
+      <div id="top" class="page"><div class="burn"><Hero :profile="profile" :ready="ready" /></div></div>
       <div v-for="(p, i) in projects" :id="i === 0 ? 'work' : undefined" :key="p.slug" class="page">
         <div class="burn">
           <Chapter :project="p" :index="i" :total="projects.length" @open="openProject" @hover="(h) => (hover = h)" />
         </div>
       </div>
+      <div class="page"><div class="burn"><ProofSection :profile="profile" /></div></div>
+      <div class="page"><div class="burn"><CommitsSection /></div></div>
+      <div class="page page-end"><div class="burn"><SiteFooter :profile="profile" /></div></div>
     </BurnStack>
-    <TornEdge :seed="2" />
-    <ProofSection :profile="profile" />
-    <TornEdge :seed="3" />
-    <CommitsSection />
   </main>
-  <TornEdge :seed="4" fill="var(--burgundy)" />
-  <SiteFooter :profile="profile" />
 
   <ProjectView :projects="projects" :index="index" :open="view === 'project'" :reduce="reduce" @close="close" @go="openProject" />
   <ResumeView :profile="profile" :open="view === 'resume'" :reduce="reduce" @close="close" />
@@ -107,6 +105,8 @@ onBeforeUnmount(() => window.removeEventListener('popstate', onPop))
 
 <style scoped>
 .curtain { position: fixed; inset: 0; z-index: 45; background: var(--burgundy); transform: scaleY(0); pointer-events: none; }
+/* The footer is the last page, so it fills the whole screen */
+.page-end > .burn > :deep(footer) { height: 100%; }
 @media (hover: hover) and (pointer: fine) {
   :global(html), :global(html *) { cursor: none !important; }
 }

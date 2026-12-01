@@ -31,7 +31,6 @@ const parts = computed(() => props.profile.name.split(' '))
           </div>
         </dl>
 
-        <a class="down mono" href="#work">Read the projects</a>
       </aside>
     </div>
   </section>
@@ -77,8 +76,6 @@ const parts = computed(() => props.profile.name.split(' '))
 .contact dd { margin: 0; color: var(--ink); }
 .contact .link { color: var(--burgundy); }
 
-.down { align-self: flex-start; text-decoration: none; color: var(--ink-soft); }
-.down:hover { color: var(--burgundy); }
 
 @media (max-width: 900px) {
   .inner { grid-template-columns: minmax(0, 1fr); align-items: start; }
