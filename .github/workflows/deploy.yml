@@ -3,6 +3,8 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [portfolio]
+  schedule:
+    - cron: '17 */6 * * *' # refresh the contribution calendar and redeploy every six hours
   workflow_dispatch:
 
 permissions:
@@ -24,6 +26,10 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      - name: Refresh the contribution calendar
+        run: node scripts/fetch-contributions.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

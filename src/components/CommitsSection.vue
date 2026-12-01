@@ -1,93 +1,47 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import seed from '../data/contributions.json'
 
 const GITHUB = 'https://github.com/akhilmuvva'
-// Primary: the full-year contribution calendar, the same numbers as GitHub's own graph
-const CALENDAR = 'https://github-contributions-api.jogruber.de/v4/akhilmuvva?y=last'
-// Secondary: GitHub's public REST events, used when the calendar service is down. Covers about 90 days.
-const EVENTS = 'https://api.github.com/users/akhilmuvva/events/public?per_page=100'
-const REFRESH_MS = 15 * 60 * 1000
+// The calendar is written into the site at build time (scripts/fetch-contributions.mjs), so it always shows.
+// In the visitor's browser this live copy is tried on top, and it is kept only if it loads.
+const LIVE = 'https://github-contributions-api.jogruber.de/v4/akhilmuvva?y=last'
+const REFRESH_MS = 60 * 60 * 1000
 
 // Bronze ramp, from an empty day to the busiest one. Nothing darker than burgundy.
 const RAMP = ['#e7dfcd', '#d9c59b', '#c2a46a', '#9a7a3c', '#6b1f2a']
 
-const days = ref([])
-const total = ref(0)
-const period = ref('in the last year')
-const source = ref('')
-const updated = ref('')
-const state = ref('loading') // loading | ready | fallback
-let timer = 0
-
 const levelOf = (n) => (n === 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 9 ? 3 : 4)
 
-async function fromCalendar() {
-  const r = await fetch(CALENDAR)
-  if (!r.ok) throw new Error(String(r.status))
-  const data = await r.json()
-  const list = data.contributions ?? []
-  if (!list.length) throw new Error('empty')
-  return {
-    days: list,
-    total: data.total?.lastYear ?? list.reduce((n, d) => n + d.count, 0),
-    period: 'in the last year',
-    source: 'GitHub contribution calendar',
-  }
-}
+const fmtTime = (iso) =>
+  new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) + ' IST'
 
-async function fromEvents() {
-  const r = await fetch(EVENTS, { headers: { Accept: 'application/vnd.github+json' } })
-  if (!r.ok) throw new Error(String(r.status))
-  const events = await r.json()
-  const counts = new Map()
-  for (const e of events) {
-    if (e.type !== 'PushEvent') continue
-    const key = e.created_at.slice(0, 10)
-    counts.set(key, (counts.get(key) ?? 0) + (e.payload?.size ?? e.payload?.commits?.length ?? 0))
-  }
-  // Build 91 consecutive UTC days, ending today
-  const now = new Date()
-  const list = []
-  for (let i = 90; i >= 0; i--) {
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i))
-    const date = d.toISOString().slice(0, 10)
-    const count = counts.get(date) ?? 0
-    list.push({ date, count, level: levelOf(count) })
-  }
-  return {
-    days: list,
-    total: list.reduce((n, d) => n + d.count, 0),
-    period: 'in the last 90 days',
-    source: 'GitHub public activity',
-  }
-}
+const days = ref(seed.days ?? [])
+const total = ref(seed.total ?? 0)
+const source = ref(seed.fetchedAt ? 'GitHub, read at build' : '')
+const updated = ref(seed.fetchedAt ? fmtTime(seed.fetchedAt) : '')
+const ready = computed(() => days.value.length > 0)
+let timer = 0
 
-async function load() {
-  let result = null
-  for (const pull of [fromCalendar, fromEvents]) {
-    try {
-      result = await pull()
-      break
-    } catch {
-      // try the next source
-    }
-  }
-  if (result) {
-    days.value = result.days
-    total.value = result.total
-    period.value = result.period
-    source.value = result.source
-    updated.value = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) + ' IST'
-    state.value = 'ready'
-  } else if (state.value !== 'ready') {
-    // Keep the last good data on a failed refresh. Only show the fallback when nothing has loaded yet.
-    state.value = 'fallback'
+async function refreshLive() {
+  try {
+    const r = await fetch(LIVE)
+    if (!r.ok) return
+    const data = await r.json()
+    const list = data.contributions ?? []
+    if (!list.length) return
+    days.value = list
+    total.value = data.total?.lastYear ?? list.reduce((n, d) => n + d.count, 0)
+    source.value = 'live from GitHub'
+    updated.value = fmtTime(new Date().toISOString())
+  } catch {
+    // Blocked or offline: the calendar built into the site stays on screen
   }
 }
 
 onMounted(() => {
-  load()
-  timer = setInterval(load, REFRESH_MS)
+  refreshLive()
+  timer = setInterval(refreshLive, REFRESH_MS)
 })
 onBeforeUnmount(() => clearInterval(timer))
 
@@ -112,10 +66,10 @@ const fmtDate = (s) => new Date(`${s}T00:00:00Z`).toLocaleDateString('en-GB', { 
       <p class="lede">Every day of building over the last year, straight from GitHub.</p>
     </header>
 
-    <div v-if="state === 'ready'" class="board">
+    <div v-if="ready" class="board">
       <p class="total mono">
-        <span class="num">{{ total.toLocaleString('en-US') }}</span> contributions {{ period }}
-        <span class="live"><span class="dot" aria-hidden="true" /> live from {{ source }}, updated {{ updated }}</span>
+        <span class="num">{{ total.toLocaleString('en-US') }}</span> contributions in the last year
+        <span class="live"><span class="dot" aria-hidden="true" /> {{ source }}<template v-if="updated">, updated {{ updated }}</template></span>
       </p>
       <div class="grid" role="img" aria-label="Contribution calendar">
         <div v-for="(col, w) in weeks" :key="w" class="col">
@@ -123,7 +77,7 @@ const fmtDate = (s) => new Date(`${s}T00:00:00Z`).toLocaleDateString('en-GB', { 
             v-for="(d, i) in col"
             :key="i"
             class="cell"
-            :style="{ background: d ? RAMP[d.level] : 'transparent' }"
+            :style="{ background: d ? RAMP[levelOf(d.count)] : 'transparent' }"
             :title="d ? `${d.count} contribution${d.count === 1 ? '' : 's'} on ${fmtDate(d.date)}` : ''"
           />
         </div>
@@ -135,15 +89,14 @@ const fmtDate = (s) => new Date(`${s}T00:00:00Z`).toLocaleDateString('en-GB', { 
       </div>
     </div>
 
-    <p v-else-if="state === 'loading'" class="status mono">Loading the calendar</p>
     <p v-else class="status">
-      The live calendar could not load here. <a class="link" :href="GITHUB" target="_blank" rel="noopener">See every commit on GitHub</a>.
+      The contribution calendar is not in this build yet. <a class="link" :href="GITHUB" target="_blank" rel="noopener">See every commit on GitHub</a>.
     </p>
   </section>
 </template>
 
 <style scoped>
-.commits { max-width: 1200px; margin: 0 auto; padding: clamp(40px, 6vh, 64px) var(--gutter) clamp(96px, 14vh, 150px); }
+.commits { max-width: 1200px; margin: 0 auto; padding: clamp(96px, 14vh, 130px) var(--gutter) clamp(96px, 14vh, 150px); }
 .title { font-size: clamp(56px, 7.5vw, 124px); font-weight: 300; }
 .lede { margin-top: 18px; font-size: clamp(18px, 1.6vw, 22px); color: var(--ink-soft); }
 
